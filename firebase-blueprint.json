@@ -1,0 +1,102 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a user in the system (student or recruiter).",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "The user's email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "recruiter"],
+          "description": "The user's role in the system."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The timestamp when the user was created."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "Represents a job posting.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "The title of the job."
+        },
+        "industry": {
+          "type": "string",
+          "description": "The industry the job belongs to."
+        },
+        "location": {
+          "type": "string",
+          "description": "The location of the job."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Toàn thời gian", "Bán thời gian", "Thực tập", "Làm từ xa"],
+          "description": "The type of employment."
+        },
+        "salary": {
+          "type": "string",
+          "description": "The salary range for the job."
+        },
+        "deadline": {
+          "type": "string",
+          "format": "date",
+          "description": "The application deadline."
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed job description."
+        },
+        "requirements": {
+          "type": "string",
+          "description": "Job requirements."
+        },
+        "benefits": {
+          "type": "string",
+          "description": "Job benefits."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "pro", "premium"],
+          "description": "The visibility plan for the job posting."
+        },
+        "authorId": {
+          "type": "string",
+          "description": "The UID of the recruiter who posted the job."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The timestamp when the job was posted."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "draft"],
+          "description": "The status of the job posting."
+        }
+      },
+      "required": ["title", "industry", "location", "type", "deadline", "description", "requirements", "authorId", "createdAt", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user profiles."
+    },
+    "/jobs/{jobId}": {
+      "schema": "Job",
+      "description": "Collection of job postings."
+    }
+  }
+}

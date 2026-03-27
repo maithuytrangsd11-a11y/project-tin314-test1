@@ -1,0 +1,143 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (Firebase Auth UID)
+    // Fields:
+    //   - email: string (required) - User's email address
+    //   - role: string (required, enum: ['student', 'recruiter']) - User's role
+    //   - createdAt: timestamp (required) - When the user registered
+    //
+    // Collection: jobs
+    // Document ID: {jobId} (Auto-generated)
+    // Fields:
+    //   - title: string (required, max 100 chars)
+    //   - industry: string (required)
+    //   - location: string (required)
+    //   - type: string (required, enum: ['Toàn thời gian', 'Bán thời gian', 'Thực tập', 'Làm từ xa'])
+    //   - salary: string (optional)
+    //   - deadline: string (required, ISO 8601 format)
+    //   - description: string (required, max 5000 chars)
+    //   - requirements: string (required, max 5000 chars)
+    //   - benefits: string (optional, max 5000 chars)
+    //   - plan: string (required, enum: ['free', 'pro', 'premium'])
+    //   - authorId: string (required) - UID of the recruiter
+    //   - createdAt: timestamp (required)
+    //   - status: string (required, enum: ['active', 'draft'])
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "huongnguyenthithu1909@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}.*");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['email', 'role', 'createdAt']) &&
+             hasOnlyAllowedFields(['email', 'role', 'createdAt']) &&
+             data.email is string && isValidEmail(data.email) &&
+             data.role in ['student', 'recruiter'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return hasRequiredFields(['title', 'industry', 'location', 'type', 'deadline', 'description', 'requirements', 'plan', 'authorId', 'createdAt', 'status']) &&
+             hasOnlyAllowedFields(['title', 'industry', 'location', 'type', 'salary', 'deadline', 'description', 'requirements', 'benefits', 'plan', 'authorId', 'createdAt', 'status']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 100 &&
+             data.industry is string &&
+             data.location is string &&
+             data.type in ['Toàn thời gian', 'Bán thời gian', 'Thực tập', 'Làm từ xa'] &&
+             isValidDateString(data.deadline) &&
+             data.description is string && data.description.size() <= 5000 &&
+             data.requirements is string && data.requirements.size() <= 5000 &&
+             (!('benefits' in data) || (data.benefits is string && data.benefits.size() <= 5000)) &&
+             data.plan in ['free', 'pro', 'premium'] &&
+             data.authorId is string &&
+             data.createdAt is timestamp &&
+             data.status in ['active', 'draft'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Users can only read their own profile or if they are admin
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Users can create their own profile if it's valid and not an admin role
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role != 'admin' || isAdmin());
+      
+      // Users can update their own profile but cannot change their role or createdAt
+      allow update: if isOwner(userId) && 
+                      isValidUser(request.resource.data) && 
+                      request.resource.data.role == resource.data.role &&
+                      request.resource.data.createdAt == resource.data.createdAt || 
+                      isAdmin();
+    }
+
+    match /jobs/{jobId} {
+      // Jobs are readable by everyone if active, or by the author/admin
+      allow read: if resource.data.status == 'active' || (isAuthenticated() && (resource.data.authorId == request.auth.uid || isAdmin()));
+      
+      // Only recruiters can create jobs, and they must be the author
+      allow create: if isAuthenticated() && 
+                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'recruiter' &&
+                      request.resource.data.authorId == request.auth.uid &&
+                      isValidJob(request.resource.data);
+      
+      // Only the author or admin can update/delete the job
+      allow update: if (isAuthenticated() && 
+                       resource.data.authorId == request.auth.uid && 
+                       request.resource.data.authorId == resource.data.authorId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       isValidJob(request.resource.data)) || 
+                       isAdmin();
+                       
+      allow delete: if (isAuthenticated() && resource.data.authorId == request.auth.uid) || isAdmin();
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
